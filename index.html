@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Akıllı Sesli Asistan</title>
+<style>
+  :root {
+    --bg: #0b0f19;
+    --card: #151c2c;
+    --accent: #3b82f6;
+    --accent-glow: rgba(59, 130, 246, 0.4);
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --danger: #ef4444;
+    --success: #10b981;
+    --warning: #f59e0b;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; overflow-x: hidden; }
+
+  /* Kurulum Ekranı */
+  #setup-screen {
+    position: fixed; inset: 0; background: var(--bg); z-index: 100;
+    display: flex; flex-direction: column; justify-content: center; padding: 24px;
+  }
+  .setup-box { background: var(--card); padding: 24px; border-radius: 20px; border: 1px solid #263147; max-width: 420px; width: 100%; margin: 0 auto; }
+  .setup-box h2 { font-size: 22px; margin-bottom: 8px; text-align: center; }
+  .setup-box p { color: var(--muted); font-size: 13px; text-align: center; margin-bottom: 20px; }
+  .form-group { margin-bottom: 16px; }
+  .form-group label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  input, select {
+    width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid #2e3b55;
+    background: #0f1523; color: var(--text); font-size: 15px; outline: none;
+  }
+  .gender-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .gender-btn {
+    padding: 14px; border-radius: 12px; border: 2px solid #2e3b55; background: #0f1523;
+    color: var(--text); font-weight: 600; cursor: pointer; text-align: center; transition: 0.2s;
+  }
+  .gender-btn.active { border-color: var(--accent); background: rgba(59,130,246,0.15); }
+  .primary-btn {
+    width: 100%; padding: 14px; border-radius: 12px; border: none; background: var(--accent);
+    color: white; font-size: 16px; font-weight: 600; cursor: pointer; margin-top: 8px;
+  }
+
+  /* Üst Bar */
+  header {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 14px 18px; background: rgba(21,28,44,0.8); backdrop-filter: blur(10px);
+    border-bottom: 1px solid #1e293b;
+  }
+  .assistant-title { display: flex; align-items: center; gap: 10px; }
+  .status-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--success); box-shadow: 0 0 8px var(--success); }
+  .icon-btn { background: #1e293b; border: none; color: var(--text); padding: 8px 12px; border-radius: 10px; cursor: pointer; font-size: 14px; }
+
+  /* Avatar / Yüz Alanı */
+  .avatar-stage {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 20px 16px 10px; position: relative;
+  }
+  .avatar-ring {
+    width: 190px; height: 190px; border-radius: 50%; padding: 6px;
+    background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+    box-shadow: 0 0 30px var(--accent-glow);
+    transition: transform 0.3s ease, box-shadow 0.3s ease;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .avatar-ring.listening {
+    box-shadow: 0 0 45px rgba(239, 68, 68, 0.7);
+    background: linear-gradient(135deg, #ef4444, #f59e0b);
+    transform: scale(1.04);
+  }
+  .avatar-ring.speaking {
+    box-shadow: 0 0 45px rgba(16, 185, 129, 0.7);
+    background: linear-gradient(135deg, #10b981, #3b82f6);
+  }
+  .avatar-circle {
+    width: 100%; height: 100%; border-radius: 50%; background: #162033;
+    overflow: hidden; display: flex; align-items: center; justify-content: center;
+  }
+  .live-caption {
+    margin-top: 12px; text-align: center; font-size: 14px; color: #cbd5e1;
+    min-height: 40px; max-width: 90%; line-height: 1.4;
+    background: rgba(21, 28, 44, 0.7); padding: 8px 14px; border-radius: 14px;
+  }
+
+  /* Göz kırpma animasyonu */
+  @keyframes blink { 0%, 96%, 100% { transform: scaleY(1); } 98% { transform: scaleY(0.1); } }
+  .eye { transform-origin: center; animation: blink 4.5s infinite; }
+
+  /* Kontrol Barı */
+  .controls { display: flex; justify-content: center; align-items: center; gap: 14px; padding: 10px 16px; }
+  .mic-btn {
+    width: 64px; height: 64px; border-radius: 50%; border: none;
+    background: var(--accent); color: white; font-size: 26px; cursor: pointer;
+    box-shadow: 0 6px 20px var(--accent-glow); transition: 0.2s;
+  }
+  .mic-btn.active { background: var(--danger); box-shadow: 0 6px 24px rgba(239,68,68,0.6); transform: scale(1.08); }
+  .brief-btn {
+    background: #1e293b; color: #e2e8f0; border: 1px solid #334155;
+    padding: 10px 14px; border-radius: 20px; font-size: 13px; cursor: pointer;
+  }
+
+  /* Yazılı Komut Çubuğu */
+  .text-input-bar { display: flex; gap: 8px; padding: 0 16px 12px; max-width: 600px; width: 100%; margin: 0 auto; }
+  .text-input-bar input { flex: 1; padding: 10px 14px; font-size: 14px; }
+  .send-btn { background: var(--accent); border: none; color: white; padding: 0 16px; border-radius: 12px; font-weight: 600; cursor: pointer; }
+
+  /* Hafıza & Takip Sekmeleri */
+  .memory-panel {
+    flex: 1; background: var(--card); border-top-left-radius: 24px; border-top-right-radius: 24px;
+    padding: 16px; border-top: 1px solid #263147; display: flex; flex-direction: column;
+  }
+  .tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid #263147; }
+  .tab {
+    padding: 8px 12px; border-radius: 10px; background: #0f1523; color: var(--muted);
+    font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; border: 1px solid transparent;
+  }
+  .tab.active { background: rgba(59,130,246,0.15); color: #60a5fa; border-color: #3b82f6; }
+  .item-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; max-height: 260px; }
+  .mem-item {
+    background: #0f1523; padding: 12px; border-radius: 12px; border-left: 4px solid var(--accent);
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  }
+  .mem-item.payment { border-left-color: var(--warning); }
+  .mem-item.birthday { border-left-color: #ec4899; }
+  .mem-item.remind { border-left-color: var(--success); }
+  .mem-info h4 { font-size: 14px; margin-bottom: 3px; }
+  .mem-info span { font-size: 12px; color: var(--muted); }
+  .del-btn { background: transparent; border: none; color: #64748b; font-size: 16px; cursor: pointer; padding: 4px; }
+
+  /* Ayarlar Modal */
+  #settings-modal {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 90;
+    display: none; align-items: center; justify-content: center; padding: 20px;
+  }
+  .modal-card { background: var(--card); padding: 20px; border-radius: 18px; width: 100%; max-width: 400px; border: 1px solid #334155; }
+</style>
+</head>
+<body>
+
+<!-- KURULUM EKRANI -->
+<div id="setup-screen">
+  <div class="setup-box">
+    <h2>Asistanını Oluştur</h2>
+    <p>Sana özel konuşan ve hiçbir işi unutmayan yardımcı</p>
+    <div class="form-group">
+      <label>Asistanının Adı</label>
+      <input type="text" id="setup-name" placeholder="Örn: Atlas, Mira, Defne..." value="Mira">
+    </div>
+    <div class="form-group">
+      <label>Görünüm ve Ses Cinsiyeti</label>
+      <div class="gender-grid">
+        <div class="gender-btn active" id="btn-female" onclick="selectGender('female')">👩 Kadın</div>
+        <div class="gender-btn" id="btn-male" onclick="selectGender('male')">👨 Erkek</div>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>Sana Nasıl Hitap Etsin?</label>
+      <input type="text" id="setup-user" placeholder="Örn: Patron, Davut Bey, Abi..." value="Davut Bey">
+    </div>
+    <div class="form-group">
+      <label>Gemini API Anahtarı (İsteğe Bağlı - Ücretsiz)</label>
+      <input type="password" id="setup-api" placeholder="AIzaSy... (Boş bırakılabilir)">
+    </div>
+    <button class="primary-btn" onclick="finishSetup()">Asistanı Başlat</button>
+  </div>
+</div>
+
+<!-- ÜST BAŞLIK -->
+<header>
+  <div class="assistant-title">
+    <div class="status-dot"></div>
+    <strong id="header-name">Mira</strong>
+  </div>
+  <div style="display:flex; gap:8px;">
+    <button class="icon-btn" onclick="giveBriefing()">☀️ Gün Özeti</button>
+    <button class="icon-btn" onclick="openSettings()">⚙️</button>
+  </div>
+</header>
+
+<!-- KONUŞAN YÜZ ALANI -->
+<div class="avatar-stage">
+  <div class="avatar-ring" id="avatar-ring">
+    <div class="avatar-circle" id="avatar-container">
+      <!-- Yüz SVG JavaScript ile buraya çizilecek -->
+    </div>
+  </div>
+  <div class="live-caption" id="caption">Mikrofona dokun ve konuşmaya başla...</div>
+</div>
+
+<!-- MİKROFON VE HIZLI BUTONLAR -->
+<div class="controls">
+  <button class="brief-btn" onclick="quickExample('payment')">💰 Ödeme Sözü Ekle</button>
+  <button class="mic-btn" id="mic-btn" onclick="toggleListening()">🎙️</button>
+  <button class="brief-btn" onclick="quickExample('remind')">📌 Unutturma Ekle</button>
+</div>
+
+<!-- YAZILI KOMUT ALANI -->
+<div class="text-input-bar">
+  <input type="text" id="text-cmd" placeholder="Örn: Ahmet ayın 15'inde 14:00'te ödeme sözü verdi..." onkeypress="if(event.key==='Enter') handleUserText()">
+  <button class="send-btn" onclick="handleUserText()">Gönder</button>
+</div>
+
+<!-- HAFIZA VE TAKİP PANELİ -->
+<div class="memory-panel">
+  <div class="tabs">
+    <div class="tab active" onclick="switchTab('all', this)">Tümü</div>
+    <div class="tab" onclick="switchTab('payment', this)">💰 Ödeme & Sözler</div>
+    <div class="tab" onclick="switchTab('remind', this)">📌 Unutturma</div>
+    <div class="tab" onclick="switchTab('birthday', this)">🎂 Özel Günler</div>
+    <div class="tab" onclick="switchTab('note', this)">📝 Notlar</div>
+  </div>
+  <div class="item-list" id="item-list"></div>
+</div>
+
+<!-- AYARLAR PENCERESİ -->
+<div id="settings-modal">
+  <div class="modal-card">
+    <h3 style="margin-bottom:14px;">Asistan Ayarları</h3>
+    <div class="form-group">
+      <label>Asistan Adı</label>
+      <input type="text" id="set-name">
+    </div>
+    <div class="form-group">
+      <label>Cinsiyet / Yüz</label>
+      <select id="set-gender">
+        <option value="female">Kadın</option>
+        <option value="male">Erkek</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>Ses Seçimi (Cihazınızdaki Sesler)</label>
+      <select id="voice-select"></select>
+    </div>
+    <div class="form-group">
+      <label>Gemini API Anahtarı (Ücretsiz AI Zekası)</label>
+      <input type="password" id="set-api" placeholder="AIzaSy...">
+    </div>
+    <div style="display:flex; gap:8px; margin-top:14px;">
+      <button class="primary-btn" onclick="saveSettings()">Kaydet</button>
+      <button class="primary-btn" style="background:#334155;" onclick="closeSettings()">Kapat</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let config = JSON.parse(localStorage.getItem('ai_assistant_cfg')) || null;
+let memories = JSON.parse(localStorage.getItem('ai_assistant_mem')) || [];
+let currentTab = 'all';
+let selectedGender = 'female';
+let isListening = false;
+let mouthInterval = null;
+let recognition = null;
+
+// Cinsiyete Göre Canlı SVG Yüz Çizimi
+function renderFace(gender) {
+  const container = document.getElementById('avatar-container');
+  if (gender === 'female') {
+    container.innerHTML = `
+      <svg viewBox="0 0 200 200" width="180" height="180">
+        <!-- Arka Saç -->
+        <path d="M40 95 C35 35, 165 35, 160 95 L168 175 L32 175 Z" fill="#1e1b4b"/>
+        <!-- Boyun -->
+        <rect x="82" y="135" width="36" height="45" rx="12" fill="#f1c27d"/>
+        <!-- Yüz -->
+        <path d="M58 85 C58 45, 142 45, 142 85 C142 128, 120 150, 100 150 C80 150, 58 128, 58 85 Z" fill="#ffdbac"/>
+        <!-- Ön Saç / Kahkül -->
+        <path d="M55 85 C55 40, 145 40, 145 85 C130 62, 95 62, 55 85 Z" fill="#312e81"/>
+        <!-- Kaşlar -->
+        <path d="M70 80 Q80 75 90 80" stroke="#312e81" stroke-width="3" fill="none" stroke-linecap="round"/>
+        <path d="M110 80 Q120 75 130 80" stroke="#312e81" stroke-width="3" fill="none" stroke-linecap="round"/>
+        <!-- Gözler -->
+        <g class="eye">
+          <ellipse cx="80" cy="92" rx="7" ry="5" fill="#1e293b"/>
+          <circle cx="82" cy="90" r="2" fill="#ffffff"/>
+        </g>
+        <g class="eye">
+          <ellipse cx="120" cy="92" rx="7" ry="5" fill="#1e293b"/>
+          <circle cx="122" cy="90" r="2" fill="#ffffff"/>
+        </g>
+        <!-- Yanak Allık -->
+        <circle cx="70" cy="108" r="7" fill="#f43f5e" opacity="0.2"/>
+        <circle cx="130" cy="108" r="7" fill="#f43f5e" opacity="0.2"/>
+        <!-- Burun -->
+        <path d="M100 94 L97 109 L103 111" stroke="#d4a373" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+        <!-- Konuşan Dudak -->
+        <ellipse id="avatar-mouth" cx="100" cy="126" rx="12" ry="3" fill="#be123c"/>
+      </svg>`;
+  } else {
+    container.innerHTML = `
+      <svg viewBox="0 0 200 200" width="180" height="180">
+        <!-- Boyun -->
+        <rect x="78" y="135" width="44" height="45" rx="10" fill="#e0ac69"/>
+        <!-- Yüz (Daha köşeli erkek çenesi) -->
+        <path d="M56 82 C56 42, 144 42, 144 82 L140 122 C136 142, 118 152, 100 152 C82 152, 64 142, 60 122 Z" fill="#f1c27d"/>
+        <!-- Kısa Saç -->
+        <path d="M54 82 C52 36, 148 36, 146 82 C142 58, 58 58, 54 82 Z" fill="#0f172a"/>
+        <!-- Hafif Sakal Gölgesi -->
+        <path d="M60 112 C62 142, 82 152, 100 152 C118 152, 138 142, 140 112 C132 135, 68 135, 60 112 Z" fill="#334155" opacity="0.25"/>
+        <!-- Kaşlar -->
+        <path d="M68 79 L91 81" stroke="#0f172a" stroke-width="4" stroke-linecap="round"/>
+        <path d="M109 81 L132 79" stroke="#0f172a" stroke-width="4" stroke-linecap="round"/>
+        <!-- Gözler -->
+        <g class="eye">
+          <ellipse cx="80" cy="92" rx="7" ry="4.5" fill="#0f172a"/>
+          <circle cx="82" cy="90" r="1.8" fill="#ffffff"/>
+        </g>
+        <g class="eye">
+          <ellipse cx="120" cy="92" rx="7" ry="4.5" fill="#0f172a"/>
+          <circle cx="122" cy="90" r="1.8" fill="#ffffff"/>
+        </g>
+        <!-- Burun -->
+        <path d="M100 92 L96 110 L104 112" stroke="#c68642" stroke-width="3" fill="none" stroke-linecap="round"/>
+        <!-- Konuşan Ağız -->
+        <ellipse id="avatar-mouth" cx="100" cy="127" rx="13" ry="3" fill="#7f1d1d"/>
+      </svg>`;
+  }
+}
+
+function selectGender(g) {
+  selectedGender = g;
+  document.getElementById('btn-female').classList.toggle('active', g === 'female');
+  document.getElementById('btn-male').classList.toggle('active', g === 'male');
+}
+
+function finishSetup() {
+  config = {
+    name: document.getElementById('setup-name').value.trim() || 'Mira',
+    gender: selectedGender,
+    userTitle: document.getElementById('setup-user').value.trim() || 'Dostum',
+    apiKey: document.getElementById('setup-api').value.trim(),
+    voiceURI: ''
+  };
+  localStorage.setItem('ai_assistant_cfg', JSON.stringify(config));
+  initApp();
+  speak(`Merhaba ${config.userTitle}, ben ${config.name}. Tüm işlerini, ödeme sözlerini ve özel günlerini takip etmek için hazırım.`);
+}
+
+function initApp() {
+  if (!config) return;
+  document.getElementById('setup-screen').style.display = 'none';
+  document.getElementById('header-name').innerText = config.name;
+  renderFace(config.gender);
+  renderMemories();
+  loadVoices();
+}
+
+// Sesleri Yükle ve Konuşma Animasyonu
+function loadVoices() {
+  const select = document.getElementById('voice-select');
+  const voices = speechSynthesis.getVoices().filter(v => v.lang.includes('tr'));
+  select.innerHTML = '<option value="">Otomatik (Cinsiyete Göre)</option>';
+  voices.forEach(v => {
+    const opt = document.createElement('option');
+    opt.value = v.voiceURI;
+    opt.textContent = v.name;
+    if (config && config.voiceURI === v.voiceURI) opt.selected = true;
+    select.appendChild(opt);
+  });
+}
+speechSynthesis.onvoiceschanged = loadVoices;
+
+function speak(text) {
+  document.getElementById('caption').innerText = text;
+  speechSynthesis.cancel();
+  const utter = new SpeechSynthesisUtterance(text);
+  utter.lang = 'tr-TR';
+  const voices = speechSynthesis.getVoices().filter(v => v.lang.includes('tr'));
+  if (config.voiceURI) {
+    const chosen = voices.find(v => v.voiceURI === config.voiceURI);
+    if (chosen) utter.voice = chosen;
+  } else if (voices.length > 0) {
+    utter.voice = voices[0];
+    utter.pitch = config.gender === 'female' ? 1.15 : 0.85;
+  }
+
+  const ring = document.getElementById('avatar-ring');
+  utter.onstart = () => {
+    ring.classList.add('speaking');
+    mouthInterval = setInterval(() => {
+      const m = document.getElementById('avatar-mouth');
+      if (m) m.setAttribute('ry', (Math.random() * 7 + 2).toFixed(1));
+    }, 110);
+  };
+  utter.onend = () => {
+    ring.classList.remove('speaking');
+    clearInterval(mouthInterval);
+    const m = document.getElementById('avatar-mouth');
+    if (m) m.setAttribute('ry', '3');
+  };
+  speechSynthesis.speak(utter);
+}
+
+// Mikrofonla Dinleme
+function toggleListening() {
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRec) {
+    alert('Tarayıcınız ses tanımayı desteklemiyor. Chrome kullanın veya aşağıdan yazın.');
+    return;
+  }
+  if (isListening && recognition) {
+    recognition.stop();
+    return;
+  }
+  recognition = new SpeechRec();
+  recognition.lang = 'tr-TR';
+  recognition.interimResults = false;
+
+  recognition.onstart = () => {
+    isListening = true;
+    document.getElementById('mic-btn').classList.add('active');
+    document.getElementById('avatar-ring').classList.add('listening');
+    document.getElementById('caption').innerText = 'Seni dinliyorum...';
+  };
+  recognition.onresult = (e) => {
+    const transcript = e.results[0][0].transcript;
+    document.getElementById('caption').innerText = `Sen: "${transcript}"`;
+    processCommand(transcript);
+  };
+  recognition.onend = () => {
+    isListening = false;
+    document.getElementById('mic-btn').classList.remove('active');
+    document.getElementById('avatar-ring').classList.remove('listening');
+  };
+  recognition.start();
+}
+
+function handleUserText() {
+  const inp = document.getElementById('text-cmd');
+  const txt = inp.value.trim();
+  if (!txt) return;
+  inp.value = '';
+  processCommand(txt);
+}
+
+// Akıllı Komut Ayrıştırma (Ödeme Sözü, Doğum Günü, Unutturma, AI Sohbet)
+async function processCommand(text) {
+  const lower = text.toLowerCase();
+  let category = null;
+
+  if (lower.includes('ödeme') || lower.includes('söz verdi') || lower.includes('tahsilat') || lower.includes('fatura') || lower.includes('borç')) {
+    category = 'payment';
+  } else if (lower.includes('doğum günü') || lower.includes('yıldönümü') || lower.includes('kutlama')) {
+    category = 'birthday';
+  } else if (lower.includes('unutturma') || lower.includes('hatırlat') || lower.includes('yapacaktık') || lower.includes('arayacaktık')) {
+    category = 'remind';
+  } else if (lower.includes('not al') || lower.includes('kaydet')) {
+    category = 'note';
+  }
+
+  // Tarih/Saat yakalama (Örn: 14:30 veya 14.00)
+  const timeMatch = text.match(/(\d{1,2}[:.]\d{2})/);
+  const timeStr = timeMatch ? timeMatch[1].replace('.', ':') : '';
+
+  if (category) {
+    const newItem = {
+      id: Date.now(),
+      type: category,
+      text: text,
+      time: timeStr,
+      created: new Date().toLocaleDateString('tr-TR'),
+      alerted: false
+    };
+    memories.unshift(newItem);
+    localStorage.setItem('ai_assistant_mem', JSON.stringify(memories));
+    renderMemories();
+
+    const labels = { payment: 'Ödeme ve Sözler', birthday: 'Özel Günler', remind: 'Unutturma Listesi', note: 'Notlar' };
+    const reply = `Tamamdır ${config.userTitle}, bunu ${labels[category]} listesine işledim.${timeStr ? ' Saat ' + timeStr + ' olduğunda sana sesli hatırlatacağım.' : ''}`;
+    speak(reply);
+    return;
+  }
+
+  // Eğer Gemini API anahtarı varsa yapay zekaya sor
+  if (config.apiKey) {
+    try {
+      document.getElementById('caption').innerText = 'Düşünüyor...';
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${config.apiKey}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: `Senin adın ${config.name}. Kullanıcıya "${config.userTitle}" diye hitap et. Kısa, samimi, akıcı ve Türkçe cevap ver (maksimum 2-3 cümle). Kullanıcının mesajı: ${text}` }] }]
+        })
+      });
+      const data = await res.json();
+      const aiReply = data.candidates?.[0]?.content?.parts?.[0]?.text || 'Şu an bağlantı kuramadım ama notlarını takip ediyorum.';
+      speak(aiReply.replace(/\*/g, ''));
+    } catch (err) {
+      speak('İnternet veya API anahtarı bağlantısında bir sorun oluştu.');
+    }
+  } else {
+    speak(`Anladım ${config.userTitle}. Bunu not almamı istersen başına "not al" veya "bana unutturma" diyebilirsin. Genel sohbet için ayarlardan ücretsiz Gemini anahtarı ekleyebilirsin.`);
+  }
+}
+
+// Hafıza Listeleme ve Sekme Geçişi
+function switchTab(tab, el) {
+  currentTab = tab;
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  renderMemories();
+}
+
+function renderMemories() {
+  const list = document.getElementById('item-list');
+  const filtered = currentTab === 'all' ? memories : memories.filter(m => m.type === currentTab);
+  if (filtered.length === 0) {
+    list.innerHTML = `<div style="text-align:center; color:#64748b; padding:24px; font-size:13px;">Henüz kayıt yok. Mikrofona basıp "Bana unutturma..." veya "Ahmet yarın 14:00'te ödeme sözü verdi" deyin.</div>`;
+    return;
+  }
+  list.innerHTML = filtered.map(m => `
+    <div class="mem-item ${m.type}">
+      <div class="mem-info">
+        <h4>${m.text}</h4>
+        <span>📅 ${m.created} ${m.time ? ' • ⏰ Saat: ' + m.time : ''}</span>
+      </div>
+      <button class="del-btn" onclick="deleteMemory(${m.id})">✕</button>
+    </div>
+  `).join('');
+}
+
+function deleteMemory(id) {
+  memories = memories.filter(m => m.id !== id);
+  localStorage.setItem('ai_assistant_mem', JSON.stringify(memories));
+  renderMemories();
+}
+
+function giveBriefing() {
+  const payments = memories.filter(m => m.type === 'payment').length;
+  const reminds = memories.filter(m => m.type === 'remind').length;
+  const bdays = memories.filter(m => m.type === 'birthday').length;
+  speak(`Gün özeti hazır ${config.userTitle}. Şu an takibimde ${payments} ödeme sözü, ${reminds} unutturma görevi ve ${bdays} özel gün kaydı bulunuyor.`);
+}
+
+function quickExample(type) {
+  const inp = document.getElementById('text-cmd');
+  inp.value = type === 'payment'
+    ? 'Ahmet Bey yarın 14:30 ödeme sözü verdi'
+    : 'Bana unutturma akşam ustayı arayacaktık';
+  inp.focus();
+}
+
+// Tam Saatinde Sesli Uyarı Kontrolcüsü (Her 20 saniyede bir kontrol eder)
+setInterval(() => {
+  if (!config || memories.length === 0) return;
+  const now = new Date();
+  const currentHHMM = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+  memories.forEach(m => {
+    if (m.time === currentHHMM && !m.alerted) {
+      m.alerted = true;
+      localStorage.setItem('ai_assistant_mem', JSON.stringify(memories));
+      speak(`Dikkat ${config.userTitle}, saati geldi: ${m.text}`);
+    }
+  });
+}, 20000);
+
+// Ayarlar
+function openSettings() {
+  document.getElementById('set-name').value = config.name;
+  document.getElementById('set-gender').value = config.gender;
+  document.getElementById('set-api').value = config.apiKey || '';
+  loadVoices();
+  document.getElementById('settings-modal').style.display = 'flex';
+}
+function closeSettings() { document.getElementById('settings-modal').style.display = 'none'; }
+function saveSettings() {
+  config.name = document.getElementById('set-name').value.trim() || config.name;
+  config.gender = document.getElementById('set-gender').value;
+  config.voiceURI = document.getElementById('voice-select').value;
+  config.apiKey = document.getElementById('set-api').value.trim();
+  localStorage.setItem('ai_assistant_cfg', JSON.stringify(config));
+  closeSettings();
+  initApp();
+  speak('Ayarlarım güncellendi.');
+}
+
+if (config) initApp();
+</script>
+</body>
+</html>
